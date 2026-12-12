@@ -280,11 +280,32 @@
       pc.onconnectionstatechange=()=>{if(pc.connectionState==="connecting")status("Connecting…");if(pc.connectionState==="failed")status("Connection failed · create a fresh pairing QR");};
       pc.ondatachannel=e=>{const ch=e.channel;state.channel=ch;ch.binaryType="arraybuffer";ch.onmessage=onChannelMessage;ch.onopen=()=>{status("Connected to PC");$('pair').classList.add("hidden");$('screen').classList.remove("hidden");$('receivedMessage').textContent="Connected. Waiting for content from your PC.";if(state.frameTimer)clearInterval(state.frameTimer);sendControl({kind:"phone-status",message:"Phone connected"});};ch.onclose=()=>status("Disconnected · pair again from PC");ch.onerror=()=>status("DataChannel error");};
       await pc.setRemoteDescription(new RTCSessionDescription({type:offer.type,sdp:offer.sdp}));const answer=await pc.createAnswer();await pc.setLocalDescription(answer);status("Preparing compact LAN answer…");await waitForIce(pc);
-      const packedAnswer=await encodePacket({version:3,sessionId:state.sessionId,type:pc.localDescription.type,sdp:pc.localDescription.sdp});showAnswerFrames(packedAnswer,state.sessionId);status("Sending answer frames to PC camera");
+      const packedAnswer=await encodePacket({version:3,sessionId:state.sessionId,type:pc.localDescription.type,sdp:pc.localDescription.sdp});showAnswerFrames(packedAnswer,state.sessionId);$('playAudio').disabled=false;status("Answer ready · QR or audio");
     }catch(error){status("Pairing error");$('pairText').textContent=error.message||String(error);}
   }
+
+  async function sendAnswerAudio(){
+    if(!state.answerPayload){$('audioStatus').textContent='No answer is ready yet.';return;}
+    const button=$('playAudio');button.disabled=true;
+    try{
+      const ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
+      const payload=state.answerPayload, alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+      if(payload.length>0xffffff)throw new Error('Answer is too large for the audio frame.');
+      const packet=crc32(payload)+payload.length.toString(16).padStart(6,'0')+payload;
+      const start=ctx.currentTime+0.18, symbolMs=0.05;
+      function tone(freq,at,duration){const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(0.72,at+0.008);gain.gain.setValueAtTime(0.72,at+duration-0.012);gain.gain.linearRampToValueAtTime(0,at+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start(at);osc.stop(at+duration+0.01);}
+      tone(600,start,0.42);
+      for(let i=0;i<packet.length;i++){const n=alphabet.indexOf(packet[i]);tone(900+n*50,start+0.55+i*symbolMs,0.04);if(i%80===0)$('audioStatus').textContent=`Preparing audio transmission · ${Math.round(i/packet.length*100)}%`;}
+      const endAt=start+0.55+packet.length*symbolMs;tone(2700,endAt,0.28);
+      const seconds=(endAt-start+0.28);
+      $('audioStatus').textContent=`Playing ${packet.length} audio symbols · approximately ${Math.ceil(seconds)} seconds. Keep this page open and volume high.`;
+      setTimeout(()=>{$('audioStatus').textContent='Audio transmission finished. If the PC did not confirm the answer, play it again or use QR.';button.disabled=false;ctx.close().catch(()=>{});},seconds*1000+350);
+    }catch(e){$('audioStatus').textContent=`Audio could not start: ${e.message||e}`;button.disabled=false;}
+  }
+
   function updateClock(){$('clock').textContent=new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});}
   async function goFullscreen(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();if(screen.orientation?.lock&&document.fullscreenElement){try{await screen.orientation.lock("landscape");}catch(_){}}}catch(_){$('receivedMessage').textContent="Use your browser menu to enter fullscreen. Rotate your phone to landscape.";}}
+  $('playAudio').addEventListener('click',sendAnswerAudio);
   $('copyAnswer').addEventListener("click",async()=>{try{await navigator.clipboard.writeText(state.answerPayload);$('pairText').textContent="Full answer copied. You can paste it into the PC manual fallback.";}catch(_){$('answerText').focus();$('answerText').select();$('pairText').textContent="Select the answer text and copy it manually.";}});
   $('fullscreen').addEventListener("click",goFullscreen);
   $('phoneTheme').addEventListener("change",event=>setTheme(event.target.value));
