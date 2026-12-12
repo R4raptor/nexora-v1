@@ -292,14 +292,14 @@
       const payload=state.answerPayload, alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
       if(payload.length>0xffffff)throw new Error('Answer is too large for the audio frame.');
       const packet=crc32(payload)+payload.length.toString(16).padStart(6,'0')+payload;
-      const start=ctx.currentTime+0.18, symbolMs=0.09;
+      const start=ctx.currentTime+0.18, symbolMs=0.16;
       function tone(freq,at,duration){const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(0.72,at+0.008);gain.gain.setValueAtTime(0.72,at+duration-0.012);gain.gain.linearRampToValueAtTime(0,at+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start(at);osc.stop(at+duration+0.01);}
-      tone(600,start,0.42);
-      for(let i=0;i<packet.length;i++){const n=alphabet.indexOf(packet[i]);tone(900+n*50,start+0.55+i*symbolMs,0.075);if(i%80===0)$('audioStatus').textContent=`Preparing audio transmission · ${Math.round(i/packet.length*100)}%`;}
-      const endAt=start+0.55+packet.length*symbolMs;tone(2700,endAt,0.28);
+      tone(600,start,0.70);
+      for(let i=0;i<packet.length;i++){const n=alphabet.indexOf(packet[i]);tone(900+n*50,start+0.85+i*symbolMs,0.14);if(i%80===0)$('audioStatus').textContent=`Preparing audio transmission · ${Math.round(i/packet.length*100)}%`;}
+      const endAt=start+0.85+packet.length*symbolMs;tone(2700,endAt,0.28);
       const seconds=(endAt-start+0.28);
       $('audioStatus').textContent=`Playing 0/${packet.length} symbols · approximately ${Math.ceil(seconds)} seconds. Keep this page open and volume high.`;
-      const progressTimer=setInterval(()=>{const sent=Math.min(packet.length,Math.max(0,Math.floor((ctx.currentTime-(start+0.55))/symbolMs)));$('audioStatus').textContent=`Playing ${sent}/${packet.length} symbols · ${Math.floor(sent/packet.length*100)}%`;},250);
+      const progressTimer=setInterval(()=>{const sent=Math.min(packet.length,Math.max(0,Math.floor((ctx.currentTime-(start+0.85))/symbolMs)));$('audioStatus').textContent=`Playing ${sent}/${packet.length} symbols · ${Math.floor(sent/packet.length*100)}%`;},250);
       setTimeout(()=>{clearInterval(progressTimer);$('audioStatus').textContent='Audio transmission finished. Check the PC for checksum and answer confirmation; replay if not accepted.';button.disabled=false;ctx.close().catch(()=>{});},seconds*1000+350);
     }catch(e){$('audioStatus').textContent=`Audio could not start: ${e.message||e}`;button.disabled=false;}
   }
