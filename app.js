@@ -226,12 +226,38 @@
   }
   function showAnswerFrames(payload,sessionId){
     if(!window.QRCode)throw new Error("QR generator did not load. Check internet and reload the phone page.");
-    const chunkSize=18,chunks=[];for(let i=0;i<payload.length;i+=chunkSize)chunks.push(payload.slice(i,i+chunkSize));
-    if(chunks.length>256)throw new Error(`Answer needs ${chunks.length} QR frames, exceeding the safe 256-frame limit. Try a fresh pairing.`);
-    const sid=sessionId.replace(/-/g,"").slice(0,12).toLowerCase(),packetCrc=crc32(payload);
-    const frames=chunks.map((chunk,index)=>`D5|${sid}|${(index+1).toString(36)}|${chunks.length.toString(36)}|${packetCrc}|${crc32(chunk)}|${chunk}`);let cursor=0;
-    const render=()=>{$('qrcode').replaceChildren();new QRCode($('qrcode'),{text:frames[cursor],width:800,height:800,correctLevel:QRCode.CorrectLevel.L});const current=cursor+1,total=frames.length,pct=Math.round(current/total*100);$('frameInfo').textContent=`Frame ${current} of ${total} · scan-first mode · repeating`;const fill=$('qrProgressFill');if(fill)fill.style.width=`${pct}%`;const bar=document.querySelector('.qr-progress');if(bar)bar.setAttribute('aria-valuenow',String(pct));cursor=(cursor+1)%frames.length;};
-    render();if(state.frameTimer)clearInterval(state.frameTimer);if(frames.length>1)state.frameTimer=setInterval(render,1700);state.answerPayload=payload;$('answerText').value=payload;$('copyAnswer').disabled=false;$('pairText').textContent=`Sending ${frames.length} low-density QR frames. Keep the phone screen facing the webcam; every frame repeats automatically.`;
+    // D6: compact data frames plus one XOR parity frame for each group.
+    // Payload is base64url text; parity is computed over ASCII bytes and then base64url encoded.
+    const chunkSize=28,groupSize=4,chunks=[];
+    for(let i=0;i<payload.length;i+=chunkSize)chunks.push(payload.slice(i,i+chunkSize));
+    if(chunks.length>256)throw new Error(`Answer needs ${chunks.length} data frames, exceeding the safe 256-frame limit. Try a fresh pairing.`);
+    const sid=sessionId.replace(/-/g,"").slice(0,12).toLowerCase(),packetCrc=crc32(payload),frames=[];
+    const total=chunks.length,payloadLength=payload.length;
+    const b36=n=>n.toString(36);
+    chunks.forEach((chunk,index)=>{
+      frames.push(`D6|${sid}|D|${b36(index+1)}|${b36(total)}|${b36(chunkSize)}|${b36(payloadLength)}|${packetCrc}|${crc32(chunk)}|${chunk}`);
+    });
+    for(let offset=0,group=0;offset<chunks.length;offset+=groupSize,group++){
+      const parity=new Uint8Array(chunkSize);
+      for(let j=offset;j<Math.min(offset+groupSize,chunks.length);j++){
+        const part=chunks[j];for(let k=0;k<part.length;k++)parity[k]^=part.charCodeAt(k);
+      }
+      const parityText=bytesToB64Url(parity);
+      frames.push(`D6|${sid}|P|${b36(group+1)}|${b36(total)}|${b36(chunkSize)}|${b36(payloadLength)}|${packetCrc}|${crc32(parityText)}|${parityText}`);
+    }
+    let cursor=0,cycle=1;
+    const render=()=>{
+      $('qrcode').replaceChildren();
+      new QRCode($('qrcode'),{text:frames[cursor],width:800,height:800,correctLevel:QRCode.CorrectLevel.L});
+      const frame=frames[cursor],parts=frame.split("|"),kind=parts[2],index=parseInt(parts[3],36);
+      $('frameInfo').textContent=`${kind==="D"?"Data":"Recovery"} frame ${index} · ${cursor+1}/${frames.length} · cycle ${cycle}`;
+      const fill=$('qrProgressFill');if(fill)fill.style.width=`${Math.round((cursor+1)/frames.length*100)}%`;
+      const bar=document.querySelector('.qr-progress');if(bar)bar.setAttribute('aria-valuenow',String(Math.round((cursor+1)/frames.length*100)));
+      cursor++;if(cursor>=frames.length){cursor=0;cycle++;}
+    };
+    render();if(state.frameTimer)clearInterval(state.frameTimer);if(frames.length>1)state.frameTimer=setInterval(render,1250);
+    state.answerPayload=payload;$('answerText').value=payload;$('copyAnswer').disabled=false;
+    $('pairText').textContent=`Sending ${total} data frames + ${Math.ceil(total/groupSize)} recovery frames. Missed one frame in a group can be reconstructed automatically.`;
   }
   async function start(){
     try{
