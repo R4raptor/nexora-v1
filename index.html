@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0c1018">
+  <meta name="application-version" content="4.5.1">
+  <title>Desk Display · Companion v4.5.1</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="theme-midnight">
+<header class="topbar">
+  <div class="logo">D</div>
+  <div class="heading"><strong>Desk Display</strong><small id="status">Preparing LAN connection…</small></div>
+  <time id="clock">--:--</time>
+  <button id="fullscreen" class="icon-btn" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+</header>
+<main>
+  <section id="pair" class="pair-card">
+    <h1>Connect to your PC</h1>
+    <p class="pair-steps">Scan the PC QR first. Then hold this phone screen toward the PC webcam; compact answer frames rotate automatically and repeat until the PC has received them.</p>
+    <div id="qrcode" aria-label="Rotating WebRTC answer QR frames"></div>
+    <div id="frameInfo">Preparing answer…</div><div class="qr-progress" role="progressbar" aria-label="QR sequence position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="qrProgressFill"></span></div><p id="qrTip" class="qr-tip">Keep your phone screen bright and straight toward the PC webcam. Keep brightness high and avoid glare. Frames are compact, checksum-validated and automatically repeated.</p>
+    <p id="pairText" class="pair-text">Reading connection offer…</p>
+    <div class="pair-actions">
+      <button id="copyAnswer" class="secondary" disabled>Copy answer text</button>
+      <button id="retryInfo" class="secondary">How to pair again</button>
+    </div>
+    <details><summary>Show answer text</summary><textarea id="answerText" readonly rows="5"></textarea></details>
+    <p class="privacy-note">LAN-only · No STUN · No cloud signaling</p>
+  </section>
+
+  <section id="screen" class="screen hidden">
+    <div class="dashboard-toolbar">
+      <div class="toolbar-left"><span class="live-dot"></span><span id="connectedLabel">Connected to your PC</span></div>
+      <label class="theme-control">Theme
+        <select id="phoneTheme">
+          <option value="midnight">Midnight</option><option value="ocean">Ocean</option>
+          <option value="sunset">Sunset</option><option value="matrix">Matrix</option>
+          <option value="lavender">Lavender</option><option value="paper">Paper</option>
+        </select>
+      </label>
+      <button id="layoutToggle" class="small-btn">Appearance Lab</button>
+      <button id="focusLayoutToggle" class="small-btn" aria-pressed="false">◎ Focus layout</button>
+    </div>
+
+    <details id="layoutSettings" class="layout-settings">
+      <summary>Appearance Lab · show, hide and reorder sections</summary>
+      <div class="visibility-options">
+        <label><input type="checkbox" data-show-widget="pet" checked> Little Companion</label>
+        <label><input type="checkbox" data-show-widget="stats" checked> System Pulse</label>
+        <label><input type="checkbox" data-show-widget="music" checked> Sonic Space</label>
+        <label><input type="checkbox" data-show-widget="live" checked> Moments</label>
+        <label><input type="checkbox" data-show-widget="deck" checked> Quick Launch</label>
+      </div>
+      <p class="hint">Drag a widget by its ⋮⋮ handle. Visibility, order and theme are saved on this phone. Focus layout keeps only Pet, System and Music visible.</p>
+    </details>
+
+    <div id="dashboardGrid" class="dashboard-grid">
+      <article class="widget pet-widget" id="widget-pet" data-widget="pet" draggable="false">
+        <div class="widget-head"><span class="drag-handle" title="Drag to reorder">⋮⋮</span><div><span class="eyebrow">YOUR DESK COMPANION</span><h2>Little Companion <span class="pet-level" id="petLevel">Lv. 1</span></h2></div><span class="widget-pill" id="petMood">Idle</span></div>
+        <div class="pet-area" id="petArea">
+          <div class="pet-sparkles" id="petSparkles"></div>
+          <img id="petArt" src="assets/deskling-sleeping.png" alt="Deskling, your interactive desk pet">
+          <div class="pet-caption"><strong id="petName">Deskling</strong><span id="petLine">Tap me to say hello!</span></div>
+        </div>
+        <div class="pet-actions"><button id="petButton">♡ Pet</button><button id="feedPet" class="secondary">✦ Give a snack</button><button id="focusPet" class="secondary">◎ Focus</button><span class="pet-count" id="petCount">0 pets</span></div>
+      </article>
+
+      <article class="widget stats-widget" id="widget-stats" data-widget="stats" draggable="false">
+        <div class="widget-head"><span class="drag-handle">⋮⋮</span><div><span class="eyebrow">LIVE FROM YOUR PC</span><h2>System Pulse</h2></div><span class="widget-pill" id="statsUpdated">Waiting…</span></div>
+        <div class="metric-grid">
+          <div class="metric"><span>CPU</span><strong id="cpuValue">—</strong><div class="meter"><i id="cpuMeter"></i></div><small id="cpuModel">Waiting for PC stats</small></div>
+          <div class="metric"><span>MEMORY</span><strong id="ramValue">—</strong><div class="meter"><i id="ramMeter"></i></div><small id="ramDetail">Physical RAM</small></div>
+          <div class="metric"><span>LOGICAL CORES</span><strong id="coreValue">—</strong><small id="coreDetail">Per-core sampling</small></div>
+          <div class="metric"><span>TEMPERATURE</span><strong id="tempValue">N/A</strong><small id="tempDetail">Not exposed on Windows</small></div>
+        </div>
+        <p class="hint">CPU and memory readings use Chrome system APIs. Temperature and GPU load are not exposed here.</p>
+      </article>
+
+      <article class="widget music-widget" id="widget-music" data-widget="music" draggable="false">
+        <div class="widget-head"><span class="drag-handle">⋮⋮</span><div><span class="eyebrow">SUPPORTED BROWSER PLAYER</span><h2>Sonic Space</h2></div><span class="widget-pill" id="musicSite">No player</span></div>
+        <div class="music-main">
+          <img id="albumArt" src="assets/music-placeholder.svg" alt="Album artwork">
+          <div class="track-info"><strong id="trackTitle">Open a music tab on your PC</strong><span id="trackArtist">YouTube · YouTube Music · Spotify · SoundCloud</span><div class="visualizer" id="visualizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+        </div>
+        <div class="music-progress"><span id="musicCurrent">0:00</span><input id="musicSeek" type="range" min="0" max="1000" value="0"><span id="musicDuration">0:00</span></div>
+        <div class="music-controls">
+          <button data-music="previous" aria-label="Previous track">⏮</button>
+          <button data-music="toggle" class="play-button" id="playPause">▶</button>
+          <button data-music="next" aria-label="Next track">⏭</button>
+          <button data-music="volume-down" aria-label="Volume down">－</button>
+          <button data-music="volume-up" aria-label="Volume up">＋</button>
+        </div>
+        <p class="hint" id="musicHelp">Keep a supported music website active in the selected Chrome tab. This does not control standalone Windows players.</p>
+      </article>
+
+      <article class="widget live-widget" id="widget-live" data-widget="live" draggable="false">
+        <div class="widget-head"><span class="drag-handle">⋮⋮</span><div><span class="eyebrow">YOUR WALLPAPER COLLECTION</span><h2>✦ Moments</h2></div><span class="widget-pill" id="momentCount">0 moments</span></div>
+        <div class="moment-frame" id="momentFrame">
+          <div id="liveEmpty" class="moment-empty"><span class="live-icon">✧</span><strong>Your moments live here</strong><small>Send photos or GIFs from your PC to build your slideshow.</small></div>
+          <img id="received" class="received hidden" alt="Selected moment">
+        </div>
+        <div class="moment-controls"><button id="momentPrev" class="secondary" aria-label="Previous moment">‹</button><div id="momentDots" class="moment-dots"></div><button id="momentNext" class="secondary" aria-label="Next moment">›</button></div>
+        <div class="moment-actions"><button id="momentPlay" class="secondary">▶ Play slideshow</button><button id="clearLive" class="secondary">Clear moments</button></div>
+        <p class="moment-caption" id="receivedMessage" aria-live="polite">No moments yet · Send multiple photos or GIFs from your PC</p>
+      </article>
+
+      <article class="widget deck-widget" id="widget-deck" data-widget="deck" draggable="false">
+        <div class="widget-head"><span class="drag-handle">⋮⋮</span><div><span class="eyebrow">QUICK ACTIONS</span><h2>Quick Launch</h2></div><span class="widget-pill">Touch controls</span></div>
+        <div class="deck-grid">
+          <button data-deck="open-youtube-music"><span>♫</span>YouTube Music</button>
+          <button data-deck="open-spotify"><span>◖</span>Spotify Web</button>
+          <button data-deck="open-github"><span>⌘</span>GitHub</button>
+          <button data-deck="open-vscode"><span>⌁</span>VS Code Web</button>
+          <button data-deck="reload-active"><span>↻</span>Reload active tab</button>
+        </div>
+        <p class="hint" id="deckStatus">Actions open or control supported browser tabs on your PC.</p>
+      </article>
+    </div>
+  </section>
+</main>
+<footer>Desk Display v4.4.0 · Direct LAN connection · Your files stay between your devices</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
