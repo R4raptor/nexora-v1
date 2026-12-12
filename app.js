@@ -226,12 +226,12 @@
   }
   function showAnswerFrames(payload,sessionId){
     if(!window.QRCode)throw new Error("QR generator did not load. Check internet and reload the phone page.");
-    const chunkSize=34,chunks=[];for(let i=0;i<payload.length;i+=chunkSize)chunks.push(payload.slice(i,i+chunkSize));
+    const chunkSize=18,chunks=[];for(let i=0;i<payload.length;i+=chunkSize)chunks.push(payload.slice(i,i+chunkSize));
     if(chunks.length>256)throw new Error(`Answer needs ${chunks.length} QR frames, exceeding the safe 256-frame limit. Try a fresh pairing.`);
     const sid=sessionId.replace(/-/g,"").slice(0,12).toLowerCase(),packetCrc=crc32(payload);
     const frames=chunks.map((chunk,index)=>`D5|${sid}|${(index+1).toString(36)}|${chunks.length.toString(36)}|${packetCrc}|${crc32(chunk)}|${chunk}`);let cursor=0;
-    const render=()=>{$('qrcode').replaceChildren();new QRCode($('qrcode'),{text:frames[cursor],width:640,height:640,correctLevel:QRCode.CorrectLevel.L});const current=cursor+1,total=frames.length,pct=Math.round(current/total*100);$('frameInfo').textContent=`Frame ${current} of ${total} · scan-first mode · repeating`;const fill=$('qrProgressFill');if(fill)fill.style.width=`${pct}%`;const bar=document.querySelector('.qr-progress');if(bar)bar.setAttribute('aria-valuenow',String(pct));cursor=(cursor+1)%frames.length;};
-    render();if(state.frameTimer)clearInterval(state.frameTimer);if(frames.length>1)state.frameTimer=setInterval(render,2300);state.answerPayload=payload;$('answerText').value=payload;$('copyAnswer').disabled=false;$('pairText').textContent=`Sending ${frames.length} extra-simple QR frames. Keep the phone screen facing the webcam; every frame repeats automatically.`;
+    const render=()=>{$('qrcode').replaceChildren();new QRCode($('qrcode'),{text:frames[cursor],width:800,height:800,correctLevel:QRCode.CorrectLevel.L});const current=cursor+1,total=frames.length,pct=Math.round(current/total*100);$('frameInfo').textContent=`Frame ${current} of ${total} · scan-first mode · repeating`;const fill=$('qrProgressFill');if(fill)fill.style.width=`${pct}%`;const bar=document.querySelector('.qr-progress');if(bar)bar.setAttribute('aria-valuenow',String(pct));cursor=(cursor+1)%frames.length;};
+    render();if(state.frameTimer)clearInterval(state.frameTimer);if(frames.length>1)state.frameTimer=setInterval(render,1700);state.answerPayload=payload;$('answerText').value=payload;$('copyAnswer').disabled=false;$('pairText').textContent=`Sending ${frames.length} low-density QR frames. Keep the phone screen facing the webcam; every frame repeats automatically.`;
   }
   async function start(){
     try{
