@@ -9,7 +9,6 @@
   function b64UrlToBytes(value){const s=value.replace(/-/g,"+").replace(/_/g,"/");const p=s+"=".repeat((4-s.length%4)%4);const b=atob(p);const out=new Uint8Array(b.length);for(let i=0;i<b.length;i++)out[i]=b.charCodeAt(i);return out;}
   async function encodePacket(obj){const raw=new TextEncoder().encode(JSON.stringify(obj));if("CompressionStream" in window){const stream=new Blob([raw]).stream().pipeThrough(new CompressionStream("gzip"));return "G"+bytesToB64Url(new Uint8Array(await new Response(stream).arrayBuffer()));}return "P"+bytesToB64Url(raw);}
   async function decodePacket(value){if(!value||value.length<2)throw new Error("No valid offer data found in this QR.");const bytes=b64UrlToBytes(value.slice(1));let raw=bytes;if(value[0]==="G"){if(!("DecompressionStream" in window))throw new Error("This browser cannot decompress the pairing data.");const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));raw=new Uint8Array(await new Response(stream).arrayBuffer());}else if(value[0]!=="P")throw new Error("Unknown pairing payload format.");return JSON.parse(new TextDecoder().decode(raw));}
-  function crc32(text){let crc=0xffffffff;for(let i=0;i<text.length;i++){crc^=text.charCodeAt(i);for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return ((crc^0xffffffff)>>>0).toString(16).padStart(8,"0");}
   function waitForIce(peer,timeout=45000){return new Promise((resolve,reject)=>{if(peer.iceGatheringState==="complete")return resolve();const onChange=()=>{if(peer.iceGatheringState==="complete"){cleanup();resolve();}};const timer=setTimeout(()=>{cleanup();reject(new Error("LAN ICE gathering timed out. Check phone browser/network permissions, then create a fresh pairing QR."));},timeout);function cleanup(){clearTimeout(timer);peer.removeEventListener("icegatheringstatechange",onChange);}peer.addEventListener("icegatheringstatechange",onChange);});}
   function setTheme(theme,save=true){if(!themes.has(theme))return;for(const name of themes)document.body.classList.remove(`theme-${name}`);document.body.classList.add(`theme-${theme}`);$('phoneTheme').value=theme;if(save){try{localStorage.setItem("deskDisplayTheme",theme);}catch(_){}}}
   function renderMoment(){
@@ -226,38 +225,29 @@
   }
   function showAnswerFrames(payload,sessionId){
     if(!window.QRCode)throw new Error("QR generator did not load. Check internet and reload the phone page.");
-    // D6: compact data frames plus one XOR parity frame for each group.
-    // Payload is base64url text; parity is computed over ASCII bytes and then base64url encoded.
-    const chunkSize=28,groupSize=4,chunks=[];
-    for(let i=0;i<payload.length;i+=chunkSize)chunks.push(payload.slice(i,i+chunkSize));
-    if(chunks.length>256)throw new Error(`Answer needs ${chunks.length} data frames, exceeding the safe 256-frame limit. Try a fresh pairing.`);
-    const sid=sessionId.replace(/-/g,"").slice(0,12).toLowerCase(),packetCrc=crc32(payload),frames=[];
-    const total=chunks.length,payloadLength=payload.length;
-    const b36=n=>n.toString(36);
-    chunks.forEach((chunk,index)=>{
-      frames.push(`D6|${sid}|D|${b36(index+1)}|${b36(total)}|${b36(chunkSize)}|${b36(payloadLength)}|${packetCrc}|${crc32(chunk)}|${chunk}`);
-    });
-    for(let offset=0,group=0;offset<chunks.length;offset+=groupSize,group++){
-      const parity=new Uint8Array(chunkSize);
-      for(let j=offset;j<Math.min(offset+groupSize,chunks.length);j++){
-        const part=chunks[j];for(let k=0;k<part.length;k++)parity[k]^=part.charCodeAt(k);
-      }
-      const parityText=bytesToB64Url(parity);
-      frames.push(`D6|${sid}|P|${b36(group+1)}|${b36(total)}|${b36(chunkSize)}|${b36(payloadLength)}|${packetCrc}|${crc32(parityText)}|${parityText}`);
-    }
-    let cursor=0,cycle=1;
+    // A single QR has no DD3 frame wrapper: the PC already accepts raw G/P packets.
+    // Keep the one-code threshold conservative so the QR remains practical for webcams.
+    const singleQrLimit=700,chunkSize=260;
+    const single=payload.length<=singleQrLimit;
+    const chunks=[];
+    if(single)chunks.push(payload);else for(let i=0;i<payload.length;i+=chunkSize)chunks.push(payload.slice(i,i+chunkSize));
+    if(chunks.length>64)throw new Error("Answer data is too large for QR pairing. Try refreshing both pages and pairing again.");
+    const frames=single?[payload]:chunks.map((chunk,index)=>`DD3|${sessionId}|${index+1}|${chunks.length}|${chunk}`);
+    let cursor=0;
     const render=()=>{
       $('qrcode').replaceChildren();
-      new QRCode($('qrcode'),{text:frames[cursor],width:800,height:800,correctLevel:QRCode.CorrectLevel.L});
-      const frame=frames[cursor],parts=frame.split("|"),kind=parts[2],index=parseInt(parts[3],36);
-      $('frameInfo').textContent=`${kind==="D"?"Data":"Recovery"} frame ${index} · ${cursor+1}/${frames.length} · cycle ${cycle}`;
-      const fill=$('qrProgressFill');if(fill)fill.style.width=`${Math.round((cursor+1)/frames.length*100)}%`;
-      const bar=document.querySelector('.qr-progress');if(bar)bar.setAttribute('aria-valuenow',String(Math.round((cursor+1)/frames.length*100)));
-      cursor++;if(cursor>=frames.length){cursor=0;cycle++;}
+      try{new QRCode($('qrcode'),{text:frames[cursor],width:420,height:420,correctLevel:QRCode.CorrectLevel.L});}
+      catch(error){throw new Error(`Could not generate answer QR (${frames[cursor].length} characters). ${error.message||"Try pairing again."}`);}
+      const current=cursor+1,total=frames.length,pct=Math.round(current/total*100);
+      $('frameInfo').textContent=single?`Single QR · ${payload.length} encoded characters · hold steady for the PC camera`:`Frame ${current} of ${total} · ${chunkSize} characters max per frame · hold steady for the PC camera`;
+      const fill=$('qrProgressFill');if(fill)fill.style.width=`${pct}%`;
+      const bar=document.querySelector('.qr-progress');if(bar)bar.setAttribute('aria-valuenow',String(pct));
+      cursor=(cursor+1)%frames.length;
     };
-    render();if(state.frameTimer)clearInterval(state.frameTimer);if(frames.length>1)state.frameTimer=setInterval(render,1250);
+    if(state.frameTimer)clearInterval(state.frameTimer);state.frameTimer=0;render();
+    if(frames.length>1)state.frameTimer=setInterval(render,2200);
     state.answerPayload=payload;$('answerText').value=payload;$('copyAnswer').disabled=false;
-    $('pairText').textContent=`Sending ${total} data frames + ${Math.ceil(total/groupSize)} recovery frames. Missed one frame in a group can be reconstructed automatically.`;
+    $('pairText').textContent=single?'Compact answer generated as one QR code. Keep it visible until the PC confirms the connection.':`Answer compressed to ${payload.length} characters and split into ${frames.length} QR frames. Keep the phone screen bright and steady while the PC collects them.`;
   }
   async function start(){
     try{
@@ -279,34 +269,12 @@
       pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==="checking")status("Checking local network…");if(pc.iceConnectionState==="connected"||pc.iceConnectionState==="completed")status("Network path ready");if(pc.iceConnectionState==="disconnected")status("Temporarily disconnected · trying to recover");if(pc.iceConnectionState==="failed")status("Connection failed · create a fresh pairing QR");};
       pc.onconnectionstatechange=()=>{if(pc.connectionState==="connecting")status("Connecting…");if(pc.connectionState==="failed")status("Connection failed · create a fresh pairing QR");};
       pc.ondatachannel=e=>{const ch=e.channel;state.channel=ch;ch.binaryType="arraybuffer";ch.onmessage=onChannelMessage;ch.onopen=()=>{status("Connected to PC");$('pair').classList.add("hidden");$('screen').classList.remove("hidden");$('receivedMessage').textContent="Connected. Waiting for content from your PC.";if(state.frameTimer)clearInterval(state.frameTimer);sendControl({kind:"phone-status",message:"Phone connected"});};ch.onclose=()=>status("Disconnected · pair again from PC");ch.onerror=()=>status("DataChannel error");};
-      await pc.setRemoteDescription(new RTCSessionDescription({type:offer.type,sdp:offer.sdp}));const answer=await pc.createAnswer();await pc.setLocalDescription(answer);status("Preparing compact LAN answer…");await waitForIce(pc);
-      const packedAnswer=await encodePacket({version:3,sessionId:state.sessionId,type:pc.localDescription.type,sdp:pc.localDescription.sdp});showAnswerFrames(packedAnswer,state.sessionId);$('playAudio').disabled=false;status("Answer ready · QR or audio");
+      await pc.setRemoteDescription(new RTCSessionDescription({type:offer.type,sdp:offer.sdp}));const answer=await pc.createAnswer();await pc.setLocalDescription(answer);status("Preparing LAN answer QR…");await waitForIce(pc);
+      const packedAnswer=await encodePacket({version:3,sessionId:state.sessionId,type:pc.localDescription.type,sdp:pc.localDescription.sdp});showAnswerFrames(packedAnswer,state.sessionId);status("Waiting for PC to scan answer");
     }catch(error){status("Pairing error");$('pairText').textContent=error.message||String(error);}
   }
-
-  async function sendAnswerAudio(){
-    if(!state.answerPayload){$('audioStatus').textContent='No answer is ready yet.';return;}
-    const button=$('playAudio');button.disabled=true;
-    try{
-      const ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
-      const payload=state.answerPayload, alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-      if(payload.length>0xffffff)throw new Error('Answer is too large for the audio frame.');
-      const packet=crc32(payload)+payload.length.toString(16).padStart(6,'0')+payload;
-      const start=ctx.currentTime+0.18, symbolMs=0.16;
-      function tone(freq,at,duration){const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(0.72,at+0.008);gain.gain.setValueAtTime(0.72,at+duration-0.012);gain.gain.linearRampToValueAtTime(0,at+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start(at);osc.stop(at+duration+0.01);}
-      tone(600,start,0.70);
-      for(let i=0;i<packet.length;i++){const n=alphabet.indexOf(packet[i]);tone(900+n*50,start+0.85+i*symbolMs,0.14);if(i%80===0)$('audioStatus').textContent=`Preparing audio transmission · ${Math.round(i/packet.length*100)}%`;}
-      const endAt=start+0.85+packet.length*symbolMs;tone(2700,endAt,0.28);
-      const seconds=(endAt-start+0.28);
-      $('audioStatus').textContent=`Playing 0/${packet.length} symbols · approximately ${Math.ceil(seconds)} seconds. Keep this page open and volume high.`;
-      const progressTimer=setInterval(()=>{const sent=Math.min(packet.length,Math.max(0,Math.floor((ctx.currentTime-(start+0.85))/symbolMs)));$('audioStatus').textContent=`Playing ${sent}/${packet.length} symbols · ${Math.floor(sent/packet.length*100)}%`;},250);
-      setTimeout(()=>{clearInterval(progressTimer);$('audioStatus').textContent='Audio transmission finished. Check the PC for checksum and answer confirmation; replay if not accepted.';button.disabled=false;ctx.close().catch(()=>{});},seconds*1000+350);
-    }catch(e){$('audioStatus').textContent=`Audio could not start: ${e.message||e}`;button.disabled=false;}
-  }
-
   function updateClock(){$('clock').textContent=new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});}
   async function goFullscreen(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();if(screen.orientation?.lock&&document.fullscreenElement){try{await screen.orientation.lock("landscape");}catch(_){}}}catch(_){$('receivedMessage').textContent="Use your browser menu to enter fullscreen. Rotate your phone to landscape.";}}
-  $('playAudio').addEventListener('click',sendAnswerAudio);
   $('copyAnswer').addEventListener("click",async()=>{try{await navigator.clipboard.writeText(state.answerPayload);$('pairText').textContent="Full answer copied. You can paste it into the PC manual fallback.";}catch(_){$('answerText').focus();$('answerText').select();$('pairText').textContent="Select the answer text and copy it manually.";}});
   $('fullscreen').addEventListener("click",goFullscreen);
   $('phoneTheme').addEventListener("change",event=>setTheme(event.target.value));

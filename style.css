@@ -17,8 +17,8 @@ time{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--text);font-s
 main{flex:1;width:min(100%,1100px);margin:0 auto;padding:14px}
 .pair-card{width:min(100%,480px);margin:6vh auto;padding:22px;border:1px solid var(--line);background:var(--panel);border-radius:22px;text-align:center;box-shadow:0 20px 70px #0005}
 .pair-card h1{font-size:23px;margin:0 0 8px}.pair-card p{color:var(--muted);font-size:13px}
-#qrcode{background:#fff;width:max-content;max-width:100%;padding:24px;border:2px solid #fff;border-radius:12px;margin:20px auto;min-height:40px;box-shadow:0 8px 28px #0003}
-#qrcode img,#qrcode canvas{display:block;width:min(480px,calc(100vw - 104px))!important;height:auto!important;max-width:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+#qrcode{background:#fff;width:max-content;max-width:100%;padding:18px;border:2px solid #fff;border-radius:12px;margin:20px auto;min-height:40px;box-shadow:0 8px 28px #0003}
+#qrcode img,#qrcode canvas{display:block;max-width:min(100%,420px);height:auto!important;image-rendering:pixelated}
 .pair-text{overflow-wrap:anywhere}.pair-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
 .pair-steps{line-height:1.65;max-width:390px;margin:0 auto}.qr-progress{height:7px;max-width:320px;margin:12px auto 8px;border-radius:99px;background:var(--line);overflow:hidden}.qr-progress span{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,#5dd6c0,#8b7cff);transition:width .2s ease}.qr-tip{max-width:360px;margin:8px auto 14px;font-size:12px!important}
 button{font:inherit;border:0;border-radius:11px;background:var(--accent);color:#fff;font-weight:750;padding:10px 14px;cursor:pointer;touch-action:manipulation}
