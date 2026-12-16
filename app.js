@@ -229,7 +229,7 @@
     if(!window.QRCode)throw new Error("QR generator did not load. Check internet and reload the phone page.");
     // D7 compact frames: fixed-width header, 17-byte data chunks, one XOR
     // recovery packet per six data chunks. The compact frame fits QR v3-L.
-    const chunkSize=17,groupSize=6,chunks=[];
+    const chunkSize=28,groupSize=6,chunks=[];
     for(let i=0;i<payload.length;i+=chunkSize)chunks.push(payload.slice(i,i+chunkSize));
     if(chunks.length>256)throw new Error(`Answer needs ${chunks.length} data frames, exceeding the safe 256-frame limit. Try a fresh pairing.`);
     const sid=sessionId.replace(/-/g,"").slice(0,8).toLowerCase(),packetCrc=crc32(payload),frames=[];
@@ -247,14 +247,14 @@
     let cursor=0,cycle=1;
     const render=()=>{
       $('qrcode').replaceChildren();
-      new QRCode($('qrcode'),{text:frames[cursor],width:800,height:800,correctLevel:QRCode.CorrectLevel.L});
+      new QRCode($('qrcode'),{text:frames[cursor],width:640,height:640,correctLevel:QRCode.CorrectLevel.L});
       const frame=frames[cursor],kind=frame[9],index=parseInt(frame.slice(10,12),36);
       $('frameInfo').textContent=`${kind==="D"?"Data":"Recovery"} frame ${index} · ${cursor+1}/${frames.length} · cycle ${cycle}`;
       const fill=$('qrProgressFill');if(fill)fill.style.width=`${Math.round((cursor+1)/frames.length*100)}%`;
       const bar=document.querySelector('.qr-progress');if(bar)bar.setAttribute('aria-valuenow',String(Math.round((cursor+1)/frames.length*100)));
       cursor++;if(cursor>=frames.length){cursor=0;cycle++;}
     };
-    render();if(state.frameTimer)clearInterval(state.frameTimer);if(frames.length>1)state.frameTimer=setInterval(render,1200);
+    render();if(state.frameTimer)clearInterval(state.frameTimer);if(frames.length>1)state.frameTimer=setInterval(render,1900);
     state.answerPayload=payload;$('answerText').value=payload;$('copyAnswer').disabled=false;
     $('pairText').textContent=`Sending ${total} compact data frames + ${Math.ceil(total/groupSize)} recovery frames. One missed frame in each group of six can be rebuilt immediately; if several are missed, the next cycle resends them. Keep this screen open until the PC says Connected.`;
   }
@@ -279,54 +279,11 @@
       pc.onconnectionstatechange=()=>{if(pc.connectionState==="connecting")status("Connecting…");if(pc.connectionState==="failed")status("Connection failed · create a fresh pairing QR");};
       pc.ondatachannel=e=>{const ch=e.channel;state.channel=ch;ch.binaryType="arraybuffer";ch.onmessage=onChannelMessage;ch.onopen=()=>{status("Connected to PC");$('pair').classList.add("hidden");$('screen').classList.remove("hidden");$('receivedMessage').textContent="Connected. Waiting for content from your PC.";if(state.frameTimer)clearInterval(state.frameTimer);sendControl({kind:"phone-status",message:"Phone connected"});};ch.onclose=()=>status("Disconnected · pair again from PC");ch.onerror=()=>status("DataChannel error");};
       await pc.setRemoteDescription(new RTCSessionDescription({type:offer.type,sdp:offer.sdp}));const answer=await pc.createAnswer();await pc.setLocalDescription(answer);status("Preparing compact LAN answer…");await waitForIce(pc);
-      const packedAnswer=await encodePacket({version:3,sessionId:state.sessionId,type:pc.localDescription.type,sdp:pc.localDescription.sdp});showAnswerFrames(packedAnswer,state.sessionId);$('playAudio').disabled=false;status("Answer ready · QR or audio");
+      const packedAnswer=await encodePacket({version:3,sessionId:state.sessionId,type:pc.localDescription.type,sdp:pc.localDescription.sdp});showAnswerFrames(packedAnswer,state.sessionId);status("Answer ready · show QR frames to PC");
     }catch(error){status("Pairing error");$('pairText').textContent=error.message||String(error);}
   }
 
-  async function sendAnswerAudio(){
-    if(!state.answerPayload){$('audioStatus').textContent='No answer is ready yet.';return;}
-    const button=$('playAudio');button.disabled=true;
-    let ctx;
-    try{
-      ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
-      const payload=state.answerPayload, alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-      if(payload.length>0xffffff)throw new Error('Answer is too large for the audio frame.');
-      const packet=crc32(payload)+payload.length.toString(16).padStart(6,'0')+payload;
-      const symbolMs=0.16, start=ctx.currentTime+0.22;
-      function tone(freq,at,duration){
-        const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(freq,at);
-        gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(0.68,at+0.012);
-        gain.gain.setValueAtTime(0.68,at+duration-0.018);gain.gain.linearRampToValueAtTime(0,at+duration);
-        osc.connect(gain);gain.connect(ctx.destination);osc.start(at);osc.stop(at+duration+0.015);
-      }
-      // Start tone, followed by an alternating two-frequency synchronisation preamble.
-      // The receiver locks to these transitions instead of assuming a fixed start-tone detection delay.
-      tone(600,start,0.70);
-      const sync=[650,750,650,750,650,750,650,750,650,750,650,750];
-      const dataStart=start+0.85+sync.length*symbolMs;
-      sync.forEach((f,i)=>tone(f,start+0.85+i*symbolMs,0.14));
-      for(let i=0;i<packet.length;i++){
-        const n=alphabet.indexOf(packet[i]);
-        tone(900+n*50,dataStart+i*symbolMs,0.14);
-      }
-      const endAt=dataStart+packet.length*symbolMs;
-      tone(2700,endAt,0.28);
-      const totalSymbols=sync.length+packet.length;
-      const seconds=(endAt-start+0.28);
-      $('audioStatus').textContent=`Sending synchronisation sequence · 0/${totalSymbols} symbols. Keep this page open and volume high.`;
-      const progressTimer=setInterval(()=>{
-        const elapsed=ctx.currentTime-(start+0.85);
-        const done=Math.min(totalSymbols,Math.max(0,Math.floor(elapsed/symbolMs)));
-        $('audioStatus').textContent=done<sync.length
-          ?`Sending sync sequence · ${done}/${sync.length}`
-          :`Playing answer · ${Math.min(packet.length,done-sync.length)}/${packet.length} symbols · ${Math.floor(Math.min(packet.length,done-sync.length)/packet.length*100)}%`;
-      },200);
-      setTimeout(()=>{clearInterval(progressTimer);$('audioStatus').textContent='Audio transmission finished. Check the PC for “Answer verified”; replay if not accepted.';button.disabled=false;ctx.close().catch(()=>{});},seconds*1000+500);
-    }catch(e){$('audioStatus').textContent=`Audio could not start: ${e.message||e}`;button.disabled=false;try{await ctx?.close();}catch(_){}}
-  }
-  function updateClock(){$('clock').textContent=new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});}
-  async function goFullscreen(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();if(screen.orientation?.lock&&document.fullscreenElement){try{await screen.orientation.lock("landscape");}catch(_){}}}catch(_){$('receivedMessage').textContent="Use your browser menu to enter fullscreen. Rotate your phone to landscape.";}}
-  $('playAudio').addEventListener('click',sendAnswerAudio);
+
   $('copyAnswer').addEventListener("click",async()=>{try{await navigator.clipboard.writeText(state.answerPayload);$('pairText').textContent="Full answer copied. You can paste it into the PC manual fallback.";}catch(_){$('answerText').focus();$('answerText').select();$('pairText').textContent="Select the answer text and copy it manually.";}});
   $('fullscreen').addEventListener("click",goFullscreen);
   $('phoneTheme').addEventListener("change",event=>setTheme(event.target.value));

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0c1018">
-  <meta name="application-version" content="4.8.1">
-  <title>Desk Display · Companion v4.8.1</title>
+  <meta name="application-version" content="4.9.1">
+  <title>Desk Display · Companion v4.9.1</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="theme-midnight">
@@ -21,9 +21,9 @@
     <p class="pair-steps">Scan the PC QR first. Then return the answer using the rotating QR frames or the experimental audio option.</p>
     <div id="qrcode" aria-label="Rotating WebRTC answer QR frames"></div>
     <div id="frameInfo">Preparing answer…</div><div class="qr-progress" role="progressbar" aria-label="QR sequence position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="qrProgressFill"></span></div><p id="qrTip" class="qr-tip">Keep your phone screen bright and straight toward the PC webcam. Keep brightness high and avoid glare. Frames are compact, checksum-validated and automatically repeated.</p>
-    <p id="audioStatus" class="pair-text" aria-live="polite">Audio pairing is an experimental alternative. Keep phone volume high and the PC microphone close.</p><p id="pairText" class="pair-text">Reading connection offer…</p>
+    <p id="pairText" class="pair-text">Reading connection offer…</p>
     <div class="pair-actions">
-      <button id="copyAnswer" class="secondary" disabled>Copy answer text</button><button id="playAudio" class="secondary" disabled>Send answer by audio</button>
+      <button id="copyAnswer" class="secondary" disabled>Copy answer text</button>
       <button id="retryInfo" class="secondary">How to pair again</button>
     </div>
     <details><summary>Show answer text</summary><textarea id="answerText" readonly rows="5"></textarea></details>
