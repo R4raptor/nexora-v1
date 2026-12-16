@@ -11,7 +11,14 @@
   async function decodePacket(value){if(!value||value.length<2)throw new Error("No valid offer data found in this QR.");const bytes=b64UrlToBytes(value.slice(1));let raw=bytes;if(value[0]==="G"){if(!("DecompressionStream" in window))throw new Error("This browser cannot decompress the pairing data.");const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));raw=new Uint8Array(await new Response(stream).arrayBuffer());}else if(value[0]!=="P")throw new Error("Unknown pairing payload format.");return JSON.parse(new TextDecoder().decode(raw));}
   function crc32(text){let crc=0xffffffff;for(let i=0;i<text.length;i++){crc^=text.charCodeAt(i);for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return ((crc^0xffffffff)>>>0).toString(16).padStart(8,"0");}
   function crc16(text){let crc=0xffff;for(let i=0;i<text.length;i++){crc^=text.charCodeAt(i)<<8;for(let j=0;j<8;j++)crc=((crc&0x8000)?((crc<<1)^0x1021):(crc<<1))&0xffff;}return crc.toString(16).padStart(4,"0");}
-  function waitForIce(peer,timeout=45000){return new Promise((resolve,reject)=>{if(peer.iceGatheringState==="complete")return resolve();const onChange=()=>{if(peer.iceGatheringState==="complete"){cleanup();resolve();}};const timer=setTimeout(()=>{cleanup();reject(new Error("LAN ICE gathering timed out. Check phone browser/network permissions, then create a fresh pairing QR."));},timeout);function cleanup(){clearTimeout(timer);peer.removeEventListener("icegatheringstatechange",onChange);}peer.addEventListener("icegatheringstatechange",onChange);});}
+  function waitForIce(peer,timeout=15000){return new Promise((resolve,reject)=>{
+    const countCandidates=()=>((peer.localDescription?.sdp||"").match(/^a=candidate:/gm)||[]).length;
+    if(peer.iceGatheringState==="complete")return resolve({complete:true,candidates:countCandidates()});
+    const onChange=()=>{if(peer.iceGatheringState==="complete"){cleanup();resolve({complete:true,candidates:countCandidates()});}};
+    const timer=setTimeout(()=>{cleanup();const candidates=countCandidates();if(candidates>0)resolve({complete:false,candidates});else reject(new Error("No LAN network candidates were found after 15 seconds. Check that both devices are on the same Wi-Fi and that the router allows device-to-device traffic, then create a fresh pairing."));},timeout);
+    function cleanup(){clearTimeout(timer);peer.removeEventListener("icegatheringstatechange",onChange);}
+    peer.addEventListener("icegatheringstatechange",onChange);
+  });}
   function setTheme(theme,save=true){if(!themes.has(theme))return;for(const name of themes)document.body.classList.remove(`theme-${name}`);document.body.classList.add(`theme-${theme}`);$('phoneTheme').value=theme;if(save){try{localStorage.setItem("deskDisplayTheme",theme);}catch(_){}}}
   function renderMoment(){
     const items=state.moments;
@@ -226,7 +233,7 @@
     }
   }
   function showAnswerFrames(payload,sessionId){
-    if(!window.QRCode)throw new Error("QR generator did not load. Check internet and reload the phone page.");
+    if(!window.QRCode){$('qrcode').replaceChildren();$('frameInfo').textContent="QR generator unavailable";throw new Error("The QR drawing library did not load. Reload this page with an internet connection, then scan a fresh PC pairing QR.");}
     // D7 compact frames: fixed-width header, 17-byte data chunks, one XOR
     // recovery packet per six data chunks. The compact frame fits QR v3-L.
     const chunkSize=28,groupSize=6,chunks=[];
@@ -278,9 +285,15 @@
       pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==="checking")status("Checking local network…");if(pc.iceConnectionState==="connected"||pc.iceConnectionState==="completed")status("Network path ready");if(pc.iceConnectionState==="disconnected")status("Temporarily disconnected · trying to recover");if(pc.iceConnectionState==="failed")status("Connection failed · create a fresh pairing QR");};
       pc.onconnectionstatechange=()=>{if(pc.connectionState==="connecting")status("Connecting…");if(pc.connectionState==="failed")status("Connection failed · create a fresh pairing QR");};
       pc.ondatachannel=e=>{const ch=e.channel;state.channel=ch;ch.binaryType="arraybuffer";ch.onmessage=onChannelMessage;ch.onopen=()=>{status("Connected to PC");$('pair').classList.add("hidden");$('screen').classList.remove("hidden");$('receivedMessage').textContent="Connected. Waiting for content from your PC.";if(state.frameTimer)clearInterval(state.frameTimer);sendControl({kind:"phone-status",message:"Phone connected"});};ch.onclose=()=>status("Disconnected · pair again from PC");ch.onerror=()=>status("DataChannel error");};
-      await pc.setRemoteDescription(new RTCSessionDescription({type:offer.type,sdp:offer.sdp}));const answer=await pc.createAnswer();await pc.setLocalDescription(answer);status("Preparing compact LAN answer…");await waitForIce(pc);
-      const packedAnswer=await encodePacket({version:3,sessionId:state.sessionId,type:pc.localDescription.type,sdp:pc.localDescription.sdp});showAnswerFrames(packedAnswer,state.sessionId);status("Answer ready · show QR frames to PC");
-    }catch(error){status("Pairing error");$('pairText').textContent=error.message||String(error);}
+      await pc.setRemoteDescription(new RTCSessionDescription({type:offer.type,sdp:offer.sdp}));
+      const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+      status("Gathering LAN candidates…");$('frameInfo').textContent="Preparing connection · waiting briefly for LAN candidates…";
+      const ice=await waitForIce(pc,15000);
+      const packedAnswer=await encodePacket({version:3,sessionId:state.sessionId,type:pc.localDescription.type,sdp:pc.localDescription.sdp});
+      showAnswerFrames(packedAnswer,state.sessionId);
+      status(ice.complete?"Answer ready · show QR frames to PC":"Answer ready · partial ICE gathering");
+      $('pairText').textContent=ice.complete?`Answer prepared with ${ice.candidates} LAN candidate(s). Hold the rotating QR frames in front of the PC webcam.`:`ICE gathering took too long, so the QR was generated with ${ice.candidates} candidate(s) already found. Try it now; if it does not connect, check router isolation and create a fresh pairing.`;
+    }catch(error){status("Pairing error");$('qrcode').replaceChildren();$('frameInfo').textContent="No answer QR was generated";$('pairText').textContent=error.message||String(error); }
   }
 
 
