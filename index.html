@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0c1018">
-  <meta name="application-version" content="4.9.1">
-  <title>Desk Display · Companion v4.9.1</title>
+  <meta name="application-version" content="4.5.1">
+  <title>Desk Display · Companion v4.5.1</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="theme-midnight">
@@ -18,9 +18,9 @@
 <main>
   <section id="pair" class="pair-card">
     <h1>Connect to your PC</h1>
-    <p class="pair-steps">Scan the PC QR first. Then hold the rotating answer QR frames in front of the PC webcam.</p>
+    <p class="pair-steps"><strong>Step 1:</strong> Scan the QR on your PC with this phone. <strong>Step 2:</strong> Show the rotating answer below to your PC webcam until pairing completes.</p>
     <div id="qrcode" aria-label="Rotating WebRTC answer QR frames"></div>
-    <div id="frameInfo">Waiting for connection offer…</div><div class="qr-progress" role="progressbar" aria-label="QR sequence position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="qrProgressFill"></span></div><p id="qrTip" class="qr-tip">Keep your phone screen bright and straight toward the PC webcam. Keep brightness high and avoid glare. Frames are compact, checksum-validated and automatically repeated.</p>
+    <div id="frameInfo">Preparing answer…</div><div class="qr-progress" role="progressbar" aria-label="QR sequence position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="qrProgressFill"></span></div><p id="qrTip" class="qr-tip">Keep your phone screen bright and straight toward the PC webcam. Larger, simpler QR frames change automatically; you do not need to tap.</p>
     <p id="pairText" class="pair-text">Reading connection offer…</p>
     <div class="pair-actions">
       <button id="copyAnswer" class="secondary" disabled>Copy answer text</button>
@@ -120,7 +120,7 @@
     </div>
   </section>
 </main>
-<footer>Desk Display v4.9.2 · Direct LAN connection · Your files stay between your devices</footer>
+<footer>Desk Display v4.4.0 · Direct LAN connection · Your files stay between your devices</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="app.js"></script>
 </body>
